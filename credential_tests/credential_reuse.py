@@ -19,6 +19,19 @@ def _send(sock, cmd: str) -> None:
     sock.sendall((cmd + "\r\n").encode("utf-8"))
 
 
+def _single_line(value: str) -> str:
+    """Return value if it is safe for a single protocol command line."""
+    if "\r" in value or "\n" in value:
+        raise ValueError("credential values must not contain line breaks")
+    return value
+
+
+def _imap_quote(value: str) -> str:
+    """Quote an IMAP string argument."""
+    value = _single_line(value)
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _smtp_auth_login(host: str, port: int, email: str, password: str, use_starttls: bool) -> dict:
     """Try SMTP AUTH (AUTH PLAIN). use_starttls: do STARTTLS before AUTH on port 25."""
     out = {"success": False, "response_code": None, "error": None}
@@ -81,12 +94,12 @@ def _pop3_login(host: str, port: int, email: str, password: str, use_tls: bool) 
         if not banner or not banner.startswith("+OK"):
             out["error"] = banner or "no_banner"
             return out
-        _send(sock, f"USER {email}")
+        _send(sock, f"USER {_single_line(email)}")
         r1 = read_line(sock, TIMEOUT)
         if r1 and not r1.startswith("+OK"):
             out["error"] = (r1 or "").strip()[:200]
             return out
-        _send(sock, f"PASS {password}")
+        _send(sock, f"PASS {_single_line(password)}")
         r2 = read_line(sock, TIMEOUT)
         out["success"] = r2 and r2.startswith("+OK")
         if not out["success"] and r2:
@@ -116,7 +129,7 @@ def _imap_login(host: str, port: int, email: str, password: str, use_tls: bool) 
             ctx = ssl.create_default_context()
             sock = ctx.wrap_socket(sock, server_hostname=host)
         read_line(sock, TIMEOUT)
-        _send(sock, f'a001 LOGIN "{email}" "{password}"')
+        _send(sock, f"a001 LOGIN {_imap_quote(email)} {_imap_quote(password)}")
         while True:
             line = read_line(sock, TIMEOUT)
             if not line:

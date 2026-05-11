@@ -294,7 +294,10 @@ def _mail_ecosystem_html(ctx: ScanContext) -> str:
     out = "<table class=\"tbl\"><thead><tr><th>Port / Service</th><th>Status</th><th>Banner / note</th></tr></thead><tbody>" + "\n".join(rows) + "</tbody></table>"
     webmail = d.get("webmail")
     if webmail and webmail.get("detected"):
-        out += "<p><strong>Webmail detected:</strong> " + ", ".join(_escape(x.get("product", "")) + (" " + (x.get("version") or "")) for x in webmail.get("detected", [])) + "</p>"
+        out += "<p><strong>Webmail detected:</strong> " + ", ".join(
+            _escape(x.get("product", "")) + (" " + _escape(x.get("version") or ""))
+            for x in webmail.get("detected", [])
+        ) + "</p>"
     return out
 
 
@@ -349,7 +352,7 @@ def _rbl_section_html(ctx: ScanContext) -> str:
         total_checked = data.get("total_checked", 0)
         score_pct = int(round(score * 100))
         score_cls = "relay-warn" if score >= 0.25 else "relay-ok"
-        parts.append(f'<h3>IP {_escape(ip)} — {_escape(host)} (source: {source})</h3>')
+        parts.append(f'<h3>IP {_escape(ip)} — {_escape(host)} (source: {_escape(source)})</h3>')
         parts.append(f'<p class="{score_cls}"><strong>Reputation score:</strong> {score:.2f} ({score_pct}%) — '
                      f'listed on {listed_count} of {total_checked} RBL(s).</p>')
         results = data.get("results", {})

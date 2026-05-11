@@ -14,7 +14,7 @@ def _get_dmarc_record(domain: str) -> tuple[str | None, str, str]:
     dmarc_domain = f"_dmarc.{domain}"
     txts, status, message = resolve_txt_ex(dmarc_domain)
     for t in txts:
-        if "v=DMARC1" in t:
+        if t.strip().lower().startswith("v=dmarc1"):
             return (t.strip(), "ok", "")
     return (None, status, message)
 

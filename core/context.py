@@ -18,7 +18,8 @@ KNOWN_DNS_KEYS = frozenset({
     "aaaa", "aaaa_status", "aaaa_message", "txt_raw", "txt_status", "txt_message",
     "ns", "ns_status", "ns_message", "spf_record", "spf_status", "spf_message",
     "spf_mechanisms", "spf_lookup_count", "spf_all_qualifier", "dkim_selectors",
-    "dmarc_record", "dmarc_status", "dmarc_parsed", "bimi_record", "spf_bypass",
+    "dmarc_record", "dmarc_status", "dmarc_message", "dmarc_parsed",
+    "bimi_record", "bimi_status", "bimi_message", "spf_bypass",
     "ptr_results",
 })
 KNOWN_SMTP_KEYS = frozenset({

@@ -4,7 +4,6 @@ Parses public key (p=) and estimates key length for weak-key finding.
 """
 import base64
 import logging
-import re
 from core.context import ScanContext
 from core.utils import resolve_txt
 
@@ -20,16 +19,28 @@ COMMON_SELECTORS = [
 ]
 
 
+def _parse_tag_values(record: str) -> dict[str, str]:
+    """Parse DKIM-style semicolon-separated tag=value fields."""
+    tags: dict[str, str] = {}
+    for part in record.split(";"):
+        if "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        tags[key.strip().lower()] = value.strip()
+    return tags
+
+
 def _parse_public_key_bits(record: str) -> tuple[int | None, bool]:
     """
     Extract p= value from DKIM record, decode base64, estimate key size in bits.
     Returns (estimated_bits, weak) where weak=True if < DKIM_MIN_KEY_BITS.
     """
-    match = re.search(r"\bp=([A-Za-z0-9+/=]+)\b", record)
-    if not match:
+    public_key = _parse_tag_values(record).get("p", "")
+    if not public_key:
         return (None, False)
+    public_key = "".join(public_key.split())
     try:
-        raw = base64.b64decode(match.group(1), validate=True)
+        raw = base64.b64decode(public_key, validate=True)
     except Exception:
         return (None, False)
     # Rough estimate: DER-encoded RSA public key size -> modulus bits
@@ -43,7 +54,8 @@ def _check_selector(domain: str, selector: str) -> dict | None:
     name = f"{selector}._domainkey.{domain}"
     txts = resolve_txt(name)
     for t in txts:
-        if "v=DKIM1" in t or "p=" in t:
+        tags = _parse_tag_values(t)
+        if tags.get("v", "").lower() == "dkim1" or "p" in tags:
             out = {"selector": selector, "record": t[:500]}
             bits, weak = _parse_public_key_bits(t)
             if bits is not None:

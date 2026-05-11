@@ -20,7 +20,10 @@ def _run_step(ctx: ScanContext, name: str, fn, step_done_detail_fn=None) -> None
         logger.exception("Step %s failed: %s", name, e)
         ctx.add_step_error(name, str(e))
     if ctx.progress and step_done_detail_fn:
-        ctx.progress.step_done(step_done_detail_fn(ctx, name))
+        try:
+            ctx.progress.step_done(step_done_detail_fn(ctx, name))
+        except Exception as e:
+            logger.debug("Step detail rendering failed for %s: %s", name, e)
 
 
 def run_dns_checks(ctx: ScanContext) -> None:
@@ -189,11 +192,13 @@ def run_analysis(ctx: ScanContext) -> None:
 
 def run_reporting(ctx: ScanContext) -> None:
     """Generate report(s) from findings (HTML, JSON, Markdown per ctx.output_format)."""
+    from core.config import normalize_output_format
     from reporting.html_report import generate as generate_html
     from reporting.json_report import generate as generate_json
     from reporting.markdown_report import generate as generate_markdown
 
-    fmt = (ctx.output_format or "html").lower()
+    fmt = normalize_output_format(ctx.output_format, "html")
+    ctx.output_format = fmt
     if fmt in ("html", "all"):
         if ctx.progress:
             ctx.progress.advance("Reporting: Generate HTML report")
@@ -292,18 +297,20 @@ def _apply_timeouts(ctx: ScanContext) -> dict:
     from core import constants as core_constants
     saved: dict = {}
     if ctx.dns_timeout is not None:
+        dns_timeout = max(0.1, float(ctx.dns_timeout))
         saved["utils"] = (core_utils.DNS_TIMEOUT, core_utils.DNS_LIFETIME)
-        core_utils.DNS_TIMEOUT = float(ctx.dns_timeout)
-        core_utils.DNS_LIFETIME = max(core_utils.DNS_TIMEOUT * 2, core_utils.DNS_LIFETIME)
+        core_utils.DNS_TIMEOUT = dns_timeout
+        core_utils.DNS_LIFETIME = max(dns_timeout, dns_timeout * 2)
     if ctx.smtp_timeout is not None:
+        smtp_timeout = max(0.1, float(ctx.smtp_timeout))
         saved["constants"] = (
             core_constants.SMTP_TIMEOUT,
             core_constants.SMTP_BANNER_TIMEOUT,
             core_constants.SMTP_EXPLOIT_TIMEOUT,
         )
-        core_constants.SMTP_TIMEOUT = float(ctx.smtp_timeout)
-        core_constants.SMTP_BANNER_TIMEOUT = float(ctx.smtp_timeout)
-        core_constants.SMTP_EXPLOIT_TIMEOUT = max(15.0, float(ctx.smtp_timeout) + 5)
+        core_constants.SMTP_TIMEOUT = smtp_timeout
+        core_constants.SMTP_BANNER_TIMEOUT = smtp_timeout
+        core_constants.SMTP_EXPLOIT_TIMEOUT = max(15.0, smtp_timeout + 5)
     return saved
 
 
@@ -363,8 +370,10 @@ def _credential_step_result(ctx: ScanContext, name: str) -> str | None:
 
 def run_scan(ctx: ScanContext) -> None:
     """Full scan: DNS -> SMTP [-> Credential if credential_aware] [-> EXPLOIT if attack_mode] -> Analysis -> Reporting."""
+    from core.config import normalize_output_format
     timeout_saved = _apply_timeouts(ctx)
-    output_fmt = ctx.output_format or "html"
+    output_fmt = normalize_output_format(ctx.output_format, "html")
+    ctx.output_format = output_fmt
     step_names = build_step_list(
         ctx.run_dns,
         ctx.run_smtp,
@@ -391,7 +400,6 @@ def run_scan(ctx: ScanContext) -> None:
             logger.exception("Analysis failed: %s", e)
             ctx.add_step_error("Analysis: Normalize findings, CVSS, MITRE", str(e))
             if ctx.progress:
-                ctx.progress.advance("Analysis: Normalize findings, CVSS, MITRE")
                 ctx.progress.step_done(None)
         run_reporting(ctx)
     finally:

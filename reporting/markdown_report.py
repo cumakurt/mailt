@@ -121,7 +121,7 @@ def generate(ctx: ScanContext) -> str:
         lines.append("| Severity | Title | Category |")
         lines.append("|----------|-------|----------|")
         for f in ctx.findings:
-            sev = (f.get("cvss_severity") or f.get("severity_hint") or "—")
+            sev = ((f.get("cvss") or {}).get("severity") or f.get("severity_hint") or "—")
             title = _escape_md((f.get("title") or "")[:60])
             cat = _escape_md((f.get("category") or "")[:30])
             lines.append(f"| {sev} | {title} | {cat} |")

@@ -98,12 +98,16 @@ _FINDING_METRICS: dict[str, tuple[str, str, str, str, str, str, str]] = {
     "webmail_version_disclosed": ("L", "N", "N", "N", "L", "N", "N"),
     "webmail_insecure_cookies": ("L", "L", "N", "N", "L", "N", "N"),
     "mail_account_takeover_chain": ("H", "H", "N", "N", "L", "N", "N"),
+    "credential_reuse_multi_protocol": ("H", "H", "N", "N", "L", "L", "N"),
+    "credential_plain_auth_accepted": ("H", "L", "N", "N", "L", "N", "N"),
+    "credential_authenticated_spoof": ("L", "H", "N", "N", "L", "L", "N"),
+    "rbl_ip_listed": ("N", "L", "H", "N", "L", "N", "N"),
+    "rbl_reputation_risk": ("N", "L", "L", "N", "L", "N", "N"),
 }
 
 
 def _metrics_for_finding(finding: dict[str, Any]) -> tuple[str, str, str, str, str, str, str]:
     fid = finding.get("id", "")
-    hint = finding.get("severity_hint", "low").lower()
     default = ("L", "L", "N", "N", "L", "N", "N")
     row = _FINDING_METRICS.get(fid, default)
     # row: C, I, A, AV, AC, PR, UI (S implied U)

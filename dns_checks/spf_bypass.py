@@ -4,7 +4,7 @@ Uses existing DNS data and optional subdomain lookups. No mail sent.
 """
 import logging
 from core.context import ScanContext
-from core.utils import resolve_txt_ex
+from core.utils import resolve_a_ex, resolve_aaaa_ex, resolve_mx_ex, resolve_txt_ex
 
 logger = logging.getLogger("mailt.dns")
 
@@ -12,12 +12,29 @@ SPF_PREFIX = "v=spf1"
 COMMON_SUBDOMAINS = ("mail", "hr", "smtp", "email", "corp")
 
 
-def _has_spf(domain: str) -> bool:
-    """Return True if domain has any TXT record starting with v=spf1."""
+def _has_spf_txt(txts: list[str]) -> bool:
+    """Return True if TXT records include SPF."""
+    return any(t.strip().lower().startswith(SPF_PREFIX) for t in txts)
+
+
+def _subdomain_exists_without_spf(domain: str) -> bool:
+    """Return True only for existing subdomains with definitive no-SPF evidence."""
     txts, status, _ = resolve_txt_ex(domain)
-    for t in txts:
-        if t.strip().lower().startswith(SPF_PREFIX):
+    if _has_spf_txt(txts):
+        return False
+    if status in ("timeout", "error"):
+        return False
+    if status == "ok" and txts:
+        return True
+    if status == "nxdomain":
+        return False
+
+    for resolver in (resolve_a_ex, resolve_aaaa_ex, resolve_mx_ex):
+        records, record_status, _ = resolver(domain)
+        if record_status == "ok" and records:
             return True
+        if record_status in ("timeout", "error"):
+            return False
     return False
 
 
@@ -58,7 +75,7 @@ def run(ctx: ScanContext) -> None:
 
     for sub in COMMON_SUBDOMAINS:
         subdomain = f"{sub}.{domain}"
-        if not _has_spf(subdomain):
+        if _subdomain_exists_without_spf(subdomain):
             result["subdomain_no_spf"].append(subdomain)
 
     ctx.add_dns_data("spf_bypass", result)

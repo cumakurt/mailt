@@ -9,6 +9,19 @@ from typing import Any
 
 logger = logging.getLogger("mailt.config")
 
+ALLOWED_OUTPUT_FORMATS = frozenset({"html", "json", "markdown", "all"})
+
+
+def normalize_output_format(value: Any, default: str = "html") -> str:
+    """Return a supported report format, falling back to default for invalid values."""
+    fmt = str(value or "").strip().lower()
+    if fmt in ALLOWED_OUTPUT_FORMATS:
+        return fmt
+    fallback = default if default in ALLOWED_OUTPUT_FORMATS else "html"
+    if fmt:
+        logger.warning("Unsupported output format %r; using %s.", value, fallback)
+    return fallback
+
 
 def _env_bool(name: str, default: bool = False) -> bool:
     v = os.environ.get(name, "").strip().lower()
@@ -34,7 +47,7 @@ def load_env_config() -> dict[str, Any]:
     return {
         "verbose": _env_bool("MAILT_VERBOSE", False),
         "output_dir": os.environ.get("MAILT_OUTPUT_DIR", "").strip() or None,
-        "output_format": os.environ.get("MAILT_FORMAT", "").strip().lower() or "html",
+        "output_format": normalize_output_format(os.environ.get("MAILT_FORMAT", ""), "html"),
         "quiet": _env_bool("MAILT_QUIET", False),
         "log_file": os.environ.get("MAILT_LOG_FILE", "").strip() or None,
         "scan_timeout_seconds": _env_float("MAILT_TIMEOUT"),
@@ -74,7 +87,9 @@ def load_file_config(path: str) -> dict[str, Any]:
                 "quiet",
             ):
                 out[key] = bool(v)
-            elif key in ("output_dir", "output_format", "log_file"):
+            elif key == "output_format":
+                out[key] = normalize_output_format(v)
+            elif key in ("output_dir", "log_file"):
                 out[key] = str(v).strip() if v else None
             elif key in ("scan_timeout_seconds", "dns_timeout", "smtp_timeout"):
                 try:
@@ -95,4 +110,5 @@ def merge_config(env: dict[str, Any], file_cfg: dict[str, Any], cli: dict[str, A
     for k, v in cli.items():
         if v is not None:
             out[k] = v
+    out["output_format"] = normalize_output_format(out.get("output_format"), "html")
     return out

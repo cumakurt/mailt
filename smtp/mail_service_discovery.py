@@ -37,7 +37,7 @@ def _probe_port(host: str, port: int, use_tls: bool = False, timeout: float = TI
             banner = read_line(tls_sock, timeout)
             out["open"] = True
             out["banner"] = banner
-            out["tls_version"] = getattr(tls_sock, "version", None)
+            out["tls_version"] = tls_sock.version()
             tls_sock.close()
         else:
             banner = read_line(sock, timeout)

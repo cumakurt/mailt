@@ -4,7 +4,6 @@ MXToolbox-style: clear pass/fail/empty/timeout/nxdomain to avoid false positives
 """
 import socket
 import logging
-import time
 from typing import Any, Optional
 
 logger = logging.getLogger("mailt.utils")
@@ -161,21 +160,19 @@ def resolve_ptr(ip: str) -> tuple[list[str], str, str]:
 def safe_socket_connect(host: str, port: int, timeout: float = 10.0) -> Optional[socket.socket]:
     """Create TCP connection to host:port. Returns socket or None."""
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(timeout)
-        sock.connect((host, port))
+        sock = socket.create_connection((host, port), timeout=timeout)
         return sock
     except (socket.error, OSError) as e:
         logger.debug("Connect %s:%s failed: %s", host, port, e)
         return None
 
 
-def read_line(sock: socket.socket, timeout: float = 10.0) -> Optional[str]:
+def read_line(sock: socket.socket, timeout: float = 10.0, max_bytes: int = 65536) -> Optional[str]:
     """Read a single line (CRLF) from socket."""
     sock.settimeout(timeout)
     try:
         data = b""
-        while not data.endswith(b"\r\n"):
+        while not (data.endswith(b"\r\n") or data.endswith(b"\n")) and len(data) < max_bytes:
             chunk = sock.recv(4096)
             if not chunk:
                 break

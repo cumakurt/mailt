@@ -15,13 +15,22 @@ TIMEOUT = 8.0
 
 
 def _fetch_headers_and_cookies(url: str) -> dict:
-    out = {"https_redirect": False, "secure_cookie": False, "httponly_cookie": False, "csp": False, "x_frame_options": False, "error": None}
+    out = {
+        "https_redirect": False,
+        "set_cookie_present": False,
+        "secure_cookie": False,
+        "httponly_cookie": False,
+        "csp": False,
+        "x_frame_options": False,
+        "error": None,
+    }
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "MailT/1.0"})
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             headers = dict(resp.headers)
             out["status"] = resp.status
             set_cookie = headers.get("Set-Cookie", headers.get("set-cookie", ""))
+            out["set_cookie_present"] = bool(set_cookie)
             out["secure_cookie"] = "secure" in set_cookie.lower()
             out["httponly_cookie"] = "httponly" in set_cookie.lower()
             out["csp"] = bool(headers.get("Content-Security-Policy", headers.get("content-security-policy")))

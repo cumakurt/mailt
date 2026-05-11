@@ -19,10 +19,16 @@ def _send(sock, cmd: str) -> None:
     sock.sendall((cmd + "\r\n").encode("utf-8"))
 
 
+def _single_line(value: str) -> str:
+    if "\r" in value or "\n" in value:
+        raise ValueError("credential values must not contain line breaks")
+    return value
+
+
 def run(ctx: ScanContext) -> None:
     if not getattr(ctx, "credential_aware", False) or not getattr(ctx, "test_email", None) or not getattr(ctx, "test_password", None):
         return
-    email = (ctx.test_email or "").strip()
+    email = _single_line((ctx.test_email or "").strip())
     password = ctx.test_password or ""
     if not email:
         return

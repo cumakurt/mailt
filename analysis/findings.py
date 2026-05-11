@@ -7,7 +7,7 @@ from core.context import ScanContext
 logger = logging.getLogger("mailt.analysis")
 
 # Statuses that mean "query succeeded, result is definitive"
-DNS_DEFINITIVE_STATUS = ("ok", "empty")
+DNS_DEFINITIVE_STATUS = ("ok", "empty", "nxdomain")
 
 FINDING_IDS = {
     "DNS_NO_MX": "dns_no_mx",
@@ -696,7 +696,7 @@ def _mail_ecosystem_findings(ctx: ScanContext) -> list[dict]:
         ))
 
     safe = wsec.get("safe_checks") or {}
-    if safe.get("status") and (not safe.get("secure_cookie") or not safe.get("httponly_cookie")):
+    if safe.get("status") and safe.get("set_cookie_present") and (not safe.get("secure_cookie") or not safe.get("httponly_cookie")):
         findings.append(_finding(
             FINDING_IDS["WEBMAIL_INSECURE_COOKIES"],
             "Webmail insecure or missing cookie flags",

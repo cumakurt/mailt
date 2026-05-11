@@ -59,7 +59,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--imap", metavar="HOST", help="Manual IMAP server hostname or IP")
     parser.add_argument("--all", metavar="HOST", dest="all_servers", help="Set SMTP, POP3 and IMAP to the same host (overridden by --smtp/--pop3/--imap)")
     parser.add_argument("--output-dir", "-o", metavar="DIR", help="Output directory for reports (default: reports/)")
-    parser.add_argument("--format", choices=("html", "json", "markdown", "all"), default="html", help="Report format (default: html only)")
+    parser.add_argument("--format", choices=("html", "json", "markdown", "all"), default=None, help="Report format (default: html only)")
     parser.add_argument("--quiet", action="store_true", help="Minimal progress output (only final summary)")
     parser.add_argument("--log-file", metavar="FILE", help="Append logs to file")
     parser.add_argument("--timeout", type=float, metavar="SEC", help="Global scan timeout in seconds")
@@ -114,6 +114,33 @@ def validate_target_domain(domain: str) -> None:
             sys.exit(EXIT_VALIDATION)
 
 
+def validate_server_host(host: str | None, option_name: str) -> None:
+    """Validate an optional manual server hostname or IP address."""
+    if not host:
+        return
+    if len(host) > MAX_DOMAIN_LENGTH:
+        print(f"MailT: {option_name} host length exceeds {MAX_DOMAIN_LENGTH} characters.", file=sys.stderr)
+        sys.exit(EXIT_VALIDATION)
+    if _is_ip_address(host):
+        return
+    labels = host.split(".")
+    for label in labels:
+        if not label or len(label) > 63 or not DOMAIN_LABEL_RE.match(label):
+            print(f"MailT: {option_name} must be a valid hostname or IP address.", file=sys.stderr)
+            sys.exit(EXIT_VALIDATION)
+
+
+def _contains_line_break(value: str | None) -> bool:
+    return bool(value and ("\r" in value or "\n" in value))
+
+
+def validate_positive_timeout(value: float | None, option_name: str) -> None:
+    """Validate optional timeout values from CLI."""
+    if value is not None and value <= 0:
+        print(f"MailT: {option_name} must be greater than 0 seconds.", file=sys.stderr)
+        sys.exit(EXIT_VALIDATION)
+
+
 def main() -> None:
     global _help_printed
     # Handle --help / -h explicitly once (flush so help is visible). Print only once even if main() is invoked twice.
@@ -127,12 +154,20 @@ def main() -> None:
 
     args = parse_args()
     check_requirements()
+    validate_positive_timeout(args.timeout, "--timeout")
+    validate_positive_timeout(args.dns_timeout, "--dns-timeout")
+    validate_positive_timeout(args.smtp_timeout, "--smtp-timeout")
     target_domain = args.target.strip().lower()
     validate_target_domain(target_domain)
     test_email = (args.email or "").strip() or None
-    test_password = (args.password or "").strip() or None
-    if (test_email and not test_password) or (test_password and not test_email):
+    test_password = args.password if args.password is not None else None
+    if test_password == "":
+        test_password = None
+    if (test_email is None) != (test_password is None):
         print("MailT: --email and --password must be provided together for user-based tests.", file=sys.stderr)
+        sys.exit(EXIT_VALIDATION)
+    if _contains_line_break(test_email) or _contains_line_break(test_password):
+        print("MailT: --email and --password must not contain line breaks.", file=sys.stderr)
         sys.exit(EXIT_VALIDATION)
     credential_aware = bool(test_email and test_password)
     # Attack mode ONLY when BOTH flags are set; otherwise no exploit code runs
@@ -143,13 +178,16 @@ def main() -> None:
     manual_smtp = (args.smtp or all_host or "").strip() or None
     manual_pop3 = (args.pop3 or all_host or "").strip() or None
     manual_imap = (args.imap or all_host or "").strip() or None
+    validate_server_host(manual_smtp, "--smtp")
+    validate_server_host(manual_pop3, "--pop3")
+    validate_server_host(manual_imap, "--imap")
 
     env_cfg = load_env_config()
     file_cfg = load_file_config(args.config or "")
     cli_cfg = {
         "verbose": args.verbose if args.verbose else None,
         "output_dir": (args.output_dir or "").strip() or None,
-        "output_format": (args.format or "html").lower(),
+        "output_format": args.format.lower() if args.format else None,
         "quiet": args.quiet if args.quiet else None,
         "log_file": (args.log_file or "").strip() or None,
         "scan_timeout_seconds": getattr(args, "timeout", None),

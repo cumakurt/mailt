@@ -13,7 +13,7 @@ def _get_bimi_record(domain: str) -> tuple[str | None, str, str]:
     bimi_domain = f"default._bimi.{domain}"
     txts, status, message = resolve_txt_ex(bimi_domain)
     for t in txts:
-        if "v=BIMI1" in t:
+        if t.strip().lower().startswith("v=bimi1"):
             return (t.strip(), "ok", "")
     return (None, status, message)
 
